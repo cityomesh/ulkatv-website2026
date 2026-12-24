@@ -7,7 +7,7 @@ export async function sendEmail(data: {
   phone?: string;
   address?: string;
   message: string;
-  to_email?: string; // ➕ ఎవరికి పంపాలి
+  to_email?: string;
 }) {
   try {
     const response = await fetch("/api/sendMail", {

@@ -1,6 +1,4 @@
-// src/components/UserLogin/UserLoginpage.tsx
-"use client";
-
+// // src/components/UserLogin/UserLoginpage.tsx
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -16,10 +14,12 @@ import {
   Loader2,
 } from "lucide-react";
 
+const API_BASE_URL = "https://partners.ulka.tv/api/index.php/v1";
 const AUTH_KEY = "xqibkznznwb29de15s44";
 
 interface ProfileAccount {
   id: string | number;
+  stbno?: string;
   brand_id?: string | number;
   bouque?: unknown[];
 }
@@ -29,6 +29,11 @@ interface ProfileApiResponse {
   status?: number;
   data?: {
     profile?: {
+      name?: string;
+      operator?: string;
+      operator_contactno?: string;
+      mobile_no?: string;
+      email?: string;
       sublocation_details?: { operator_id?: string | number };
     };
     accounts?: ProfileAccount[];
@@ -48,11 +53,19 @@ const Login = () => {
     setLoading(true);
 
     try {
-      // 1️⃣ LOGIN
-      const loginRes = await fetch("/api/auth/login", {
+      // 1️⃣ LOGIN API (Directly calling ULKA API)
+      const loginRes = await fetch(`${API_BASE_URL}/user/login`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: username.trim(), password }),
+        headers: {
+          "Content-Type": "application/json",
+          authkey: AUTH_KEY,
+        },
+        body: JSON.stringify({
+          LoginForm: {
+            username: username.trim(),
+            password: password,
+          },
+        }),
       });
 
       const loginData = await loginRes.json();
@@ -63,35 +76,53 @@ const Login = () => {
         !loginData.success ||
         !loginData.data?.access_token
       ) {
-        console.error(
-          "[Login] Failed:",
-          (typeof loginData.message === "string" && loginData.message) ||
-            loginData.error ||
-            "Invalid username or password."
-        );
+        console.error("[Login] Failed: Invalid credentials");
+        alert("Invalid username or password. Please try again.");
         setLoading(false);
         return;
       }
 
       const token: string = loginData.data.access_token;
       const subscriberId = String(loginData.data.subscriber_id ?? "0");
+      
+      // account_id is an array, take the first value
+      const rawAccountId = loginData.data.account_id;
+      const accountId = Array.isArray(rawAccountId)
+        ? String(rawAccountId[0] ?? subscriberId)
+        : String(rawAccountId ?? subscriberId);
 
-      // 2️⃣ Store tokens
+      // 2️⃣ Store Login Data in LocalStorage
       localStorage.setItem("access_token", token);
       if (loginData.data.auth_token) {
         localStorage.setItem("auth_token", loginData.data.auth_token);
       }
       localStorage.setItem("subscriberId", subscriberId);
-      localStorage.setItem(
-        "username",
-        loginData.data.username || username.trim()
-      );
+      localStorage.setItem("accountId", accountId);
+      localStorage.setItem("username", loginData.data.username || username.trim());
       localStorage.setItem("name", loginData.data.name || "");
+      
+      // Store LCO Details directly from Login Response
+      localStorage.setItem("lcoOperator", loginData.data.operator_lbl || "");
+      localStorage.setItem("lcoName", loginData.data.contact_person || "");
+      localStorage.setItem("lcoPhone", loginData.data.opt_mobile_no || "");
+      localStorage.setItem("lcoEmail", loginData.data.email || "");
 
-      // 3️⃣ PROFILE fetch
+
+      // ✅ Store BOTH tokens
+      localStorage.setItem("access_token", loginData.data.access_token);   // For Profile
+      localStorage.setItem("auth_token", loginData.data.auth_token);       // For Bouquet List
+      localStorage.setItem("subscriberId", String(loginData.data.subscriber_id));
+      localStorage.setItem("accountId", Array.isArray(loginData.data.account_id) 
+        ? String(loginData.data.account_id[0]) 
+        : String(loginData.data.account_id));
+
+
+      // 3️⃣ PROFILE API (Directly calling ULKA API)
+      // Postman: /subscriber/profile/:subscriberId
       const profileRes = await fetch(
-        `/api/profile?subscriber_id=${subscriberId}`,
+        `${API_BASE_URL}/subscriber/profile/${subscriberId}`,
         {
+          method: "GET",
           headers: {
             Authorization: `Bearer ${token}`,
             authkey: AUTH_KEY,
@@ -104,43 +135,53 @@ const Login = () => {
 
       if (
         profileData.success &&
-        (profileRes.status === 200 || profileRes.status === 201) &&
-        profileData.data?.accounts?.[0]
+        profileData.data
       ) {
-        const account = profileData.data.accounts[0];
-        const operatorId =
-          profileData.data.profile?.sublocation_details?.operator_id ?? "";
+        const account = profileData.data.accounts?.[0];
+        const profile = profileData.data.profile;
 
-        localStorage.setItem("accountId", String(account.id));
-        localStorage.setItem("brandId", String(account.brand_id ?? ""));
-        localStorage.setItem("operatorId", String(operatorId));
-
-        if (account.bouque) {
-          localStorage.setItem("packs", JSON.stringify(account.bouque));
+        // Store Account Details
+        if (account) {
+          if (account.stbno) localStorage.setItem("stbno", account.stbno);
+          if (account.brand_id) localStorage.setItem("brandId", String(account.brand_id));
+          
+          // ✅ Store Active Packs (from account.bouque) — This is the key!
+          if (account.bouque && Array.isArray(account.bouque)) {
+            localStorage.setItem("packs", JSON.stringify(account.bouque));
+          }
         }
 
-        console.log(
-          `[Login] Profile stored: accountId=${account.id}, brandId=${account.brand_id}, operatorId=${operatorId}`
-        );
+        // Store Profile Details (Update LCO details dynamically)
+        if (profile) {
+          if (profile.name) localStorage.setItem("profileName", profile.name);
+          localStorage.setItem("lcoOperator", profile.operator || "");
+          localStorage.setItem("lcoName", profile.name || "");
+          localStorage.setItem("lcoPhone", profile.operator_contactno || profile.mobile_no || "");
+          localStorage.setItem("lcoEmail", profile.email || "");
+          
+          if (profile.sublocation_details?.operator_id) {
+            localStorage.setItem("operatorId", String(profile.sublocation_details.operator_id));
+          }
+        }
+
+        console.log("[Login] Profile & Packs stored successfully.");
       } else {
-        const rawAccountId = loginData.data.account_id;
-        const accountId = Array.isArray(rawAccountId)
-          ? String(rawAccountId[0] ?? subscriberId)
-          : String(rawAccountId ?? subscriberId);
-        localStorage.setItem("accountId", accountId);
-        console.warn("[Login] Profile fetch failed, using login data.");
+        console.warn("[Login] Profile fetch failed, using fallback data.");
       }
 
-      // ✅ Success flag — will be shown on dashboard
+      // ✅ Success flag
       localStorage.setItem("show_login_success", "1");
       localStorage.setItem(
         "login_success_name",
         loginData.data.name || loginData.data.username || username.trim()
       );
 
+      // Redirect to Dashboard
       setTimeout(() => router.push("/dashboard"), 400);
+
     } catch (err) {
       console.error("Login Error:", err);
+      alert("Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -148,18 +189,15 @@ const Login = () => {
 
   return (
     <div className="min-h-screen flex bg-white">
-      {/* ═══════════ LEFT: Hero Panel (CENTER ALIGNED) ═══════════ */}
+      {/* ═══════════ LEFT: Hero Panel ═══════════ */}
       <div className="hidden lg:flex lg:w-1/2 relative bg-gradient-to-br from-red-600 via-red-500 to-orange-500 overflow-hidden">
-        {/* Decorative circles */}
         <div className="absolute inset-0 opacity-10">
           <div className="absolute -top-32 -left-32 w-96 h-96 bg-white rounded-full" />
           <div className="absolute top-1/3 -right-32 w-80 h-80 bg-white rounded-full" />
           <div className="absolute -bottom-40 left-1/4 w-96 h-96 bg-white rounded-full" />
         </div>
 
-        {/* ✅ CENTERED CONTENT — everything in middle, text-center */}
         <div className="relative flex flex-col items-center justify-center w-full p-12 text-center">
-          {/* Logo at top */}
           <div className="mb-10">
             <Image
               src="/tv (2).png"
@@ -171,32 +209,25 @@ const Login = () => {
             />
           </div>
 
-          {/* Heading — center aligned */}
           <h1 className="text-5xl xl:text-6xl font-black leading-tight text-white mb-5">
             Welcome
             <br />
             Back.
           </h1>
 
-          {/* Subtitle — center aligned */}
           <p className="text-lg text-white/90 font-medium max-w-md leading-relaxed mb-12">
             Manage your cable TV subscription, recharge instantly, and never
             miss your favourite channels.
           </p>
 
-          {/* Feature list — centered column */}
           <div className="space-y-4 w-full max-w-sm">
             <div className="flex items-center gap-4 bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/15">
               <div className="w-11 h-11 rounded-xl bg-white/25 flex items-center justify-center shrink-0">
                 <Zap className="w-5 h-5 text-white" />
               </div>
               <div className="text-left">
-                <p className="font-bold text-sm text-white">
-                  Instant Recharge
-                </p>
-                <p className="text-xs text-white/80">
-                  Top up your account in seconds
-                </p>
+                <p className="font-bold text-sm text-white">Instant Recharge</p>
+                <p className="text-xs text-white/80">Top up your account in seconds</p>
               </div>
             </div>
 
@@ -205,12 +236,8 @@ const Login = () => {
                 <Shield className="w-5 h-5 text-white" />
               </div>
               <div className="text-left">
-                <p className="font-bold text-sm text-white">
-                  Secure Payments
-                </p>
-                <p className="text-xs text-white/80">
-                  Your transactions are always protected
-                </p>
+                <p className="font-bold text-sm text-white">Secure Payments</p>
+                <p className="text-xs text-white/80">Your transactions are always protected</p>
               </div>
             </div>
 
@@ -219,17 +246,12 @@ const Login = () => {
                 <Sparkles className="w-5 h-5 text-white" />
               </div>
               <div className="text-left">
-                <p className="font-bold text-sm text-white">
-                  Manage Everything
-                </p>
-                <p className="text-xs text-white/80">
-                  Packs, channels & account in one place
-                </p>
+                <p className="font-bold text-sm text-white">Manage Everything</p>
+                <p className="text-xs text-white/80">Packs, channels & account in one place</p>
               </div>
             </div>
           </div>
 
-          {/* Copyright — centered */}
           <p className="text-xs text-white/70 font-medium mt-12">
             © {new Date().getFullYear()} ULKA TV — All rights reserved
           </p>
@@ -239,7 +261,6 @@ const Login = () => {
       {/* ═══════════ RIGHT: Login Form ═══════════ */}
       <div className="flex-1 flex items-center justify-center p-6 md:p-12">
         <div className="w-full max-w-md">
-          {/* Mobile logo */}
           <div className="lg:hidden flex flex-col items-center mb-8">
             <div className="p-3 bg-gradient-to-br from-red-500 to-red-600 rounded-2xl shadow-lg shadow-red-200 mb-3">
               <Sparkles className="w-8 h-8 text-white" />
@@ -249,7 +270,6 @@ const Login = () => {
             </p>
           </div>
 
-          {/* Header */}
           <div className="mb-8">
             <h2 className="text-3xl md:text-4xl font-black text-gray-900 leading-tight mb-2">
               Sign <span className="text-red-600">In</span>
@@ -259,9 +279,7 @@ const Login = () => {
             </p>
           </div>
 
-          {/* Form */}
           <form onSubmit={handleLogin} className="space-y-4">
-            {/* Username */}
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-widest text-gray-500 mb-2">
                 Username
@@ -284,7 +302,6 @@ const Login = () => {
               </div>
             </div>
 
-            {/* Password */}
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-widest text-gray-500 mb-2">
                 Password
@@ -310,16 +327,11 @@ const Login = () => {
                   className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-red-600 transition-colors"
                   tabIndex={-1}
                 >
-                  {showPassword ? (
-                    <EyeOff size={18} />
-                  ) : (
-                    <Eye size={18} />
-                  )}
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
             </div>
 
-            {/* Submit button */}
             <button
               type="submit"
               disabled={loading}
@@ -346,7 +358,6 @@ const Login = () => {
             </button>
           </form>
 
-          {/* Footer */}
           <p className="text-center text-[11px] text-gray-400 mt-10 leading-relaxed">
             By signing in, you agree to our{" "}
             <a href="#" className="text-red-600 hover:underline font-bold">
