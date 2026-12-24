@@ -1,5 +1,4 @@
 "use client";
-
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -9,6 +8,27 @@ const contentSections = [
   { src: "/old-tv.png", alt: "Old TV" },
   { src: "/digitalTV.png", alt: "Digital TV" },
   { src: "/Smart_TV.png", alt: "Smart TV" },
+];
+
+const contentCards = [
+  {
+    title: "ULKA TV",
+    text: "India's IPTV subscription platform delivering Indian channels using MPEG-DASH, HEVC and unicast technology.",
+    tag: "IPTV",
+    image: "/old-tv.png",
+  },
+  {
+    title: "ULKA Lite",
+    text: "Turn traditional televisions into connected entertainment screens using Smart STBs, Sticks and WiFi.",
+    tag: "SMART TV",
+    image: "/Smart_TV.png",
+  },
+  {
+    title: "ULKA Mini",
+    text: "Experience news and television content on smartphones with a modern mobile entertainment experience.",
+    tag: "MOBILE TV",
+    image: "/digitalTV.png",
+  },
 ];
 
 const Aboutpage: React.FC = () => {
@@ -228,23 +248,7 @@ const Aboutpage: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
 
-            {[
-              {
-                title: "ULKA TV",
-                text: "India's IPTV subscription platform delivering Indian channels using MPEG-DASH, HEVC and unicast technology.",
-                tag: "IPTV",
-              },
-              {
-                title: "ULKA Lite",
-                text: "Turn traditional televisions into connected entertainment screens using Smart STBs, Sticks and WiFi.",
-                tag: "SMART TV",
-              },
-              {
-                title: "ULKA Mini",
-                text: "Experience news and television content on smartphones with a modern mobile entertainment experience.",
-                tag: "MOBILE TV",
-              },
-            ].map((item, index) => (
+            {contentCards.map((item, index) => (
 
               <motion.div
                 key={item.title}
@@ -256,9 +260,10 @@ const Aboutpage: React.FC = () => {
               >
 
                 <Image
-                  src="/hb-catalogue1.png"
+                  src={item.image}
                   alt={item.title}
                   fill
+                  sizes="(max-width: 768px) 100vw, 33vw"
                   className="object-cover opacity-25 group-hover:opacity-35 group-hover:scale-110 transition duration-700"
                 />
 

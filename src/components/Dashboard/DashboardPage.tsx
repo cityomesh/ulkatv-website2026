@@ -1,4 +1,5 @@
 // app/dashboard/page.tsx
+// app/dashboard/page.tsx
 "use client";
 
 import {
@@ -108,7 +109,7 @@ export default function DashboardPage() {
             },
           }
         );
-        
+
         const profileData = await profileRes.json();
         console.log("[Dashboard] Profile Data:", profileData);
 
@@ -128,7 +129,7 @@ export default function DashboardPage() {
               setProfileName(profile.name);
               localStorage.setItem("profileName", profile.name);
             }
-            
+
             const newLco = {
               operator: profile.operator || "",
               name: profile.name || "",
@@ -153,7 +154,11 @@ export default function DashboardPage() {
         // Fallback: Use cached packs if API fails
         const cachedPacks = localStorage.getItem("packs");
         if (cachedPacks) {
-          try { setAllPacks(JSON.parse(cachedPacks)); } catch (err) {}
+          try {
+            setAllPacks(JSON.parse(cachedPacks));
+          } catch {
+            // ignore malformed cache
+          }
         }
       } finally {
         setLoading(false);
@@ -277,7 +282,7 @@ export default function DashboardPage() {
 
       <div className="min-h-screen bg-white text-gray-900 pb-16 mt-[5rem]">
         <div className="max-w-7xl mx-auto px-4 md:px-8 pt-6">
-          
+
           {/* Top Greeting Bar */}
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6 mt-[3rem]">
             <div>
@@ -344,7 +349,7 @@ export default function DashboardPage() {
           {/* Main Split Layout */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2">
-              
+
               {/* Quick Actions */}
               <div className="mb-8">
                 <div className="flex items-center gap-2 mb-3">
